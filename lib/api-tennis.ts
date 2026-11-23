@@ -30,7 +30,7 @@ import type {
   Tournament,
 } from "./types";
 import { countryFromName, normalizeName } from "./countries";
-import { isMainTourTitle, tournamentNamePl } from "./tournament-names";
+import { CITY_EN, isMainTourTitle, tournamentNamePl } from "./tournament-names";
 import { addDaysIso } from "./format";
 
 const BASE_URL = "https://api.api-tennis.com/tennis/";
@@ -473,11 +473,22 @@ function pairCountry(partnerKeys: Str[], countryIndex: Map<string, string | null
   return codes.length === 2 && codes[0] && codes[0] === codes[1] ? codes[0] : null;
 }
 
+/**
+ * Tournament name shown on the site. Tour finals become "ATP Finals"/"WTA Finals": the
+ * feed keeps an old host city in the name ("Finals - Riyadh" for the 2026 WTA Finals
+ * held in Indian Wells).
+ */
+function displayTournament(name: string, tour: Tour): string {
+  if (/^finals\b/i.test(name) && (tour === "ATP" || tour === "WTA")) return `${tour} Finals`;
+  return tournamentNamePl(name);
+}
+
 function toMatchPlayer(name: string | undefined, key: Str, countryIndex: Map<string, string | null>, partnerKeys: Str[] = []): MatchPlayer {
   const k = str(key);
   const code = countryIndex.get(k) ?? (partnerKeys.length ? pairCountry(partnerKeys, countryIndex) : null);
   const c = countryFromName(code ?? "");
-  return { name: (name ?? "").trim() || "—", key: k, countryCode: code, flag: code ? c.flag : "" };
+  const clean = (name ?? "").replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ").trim();
+  return { name: clean || "—", key: k, countryCode: code, flag: code ? c.flag : "" };
 }
 
 export function toMatch(m: RawMatch, countryIndex: Map<string, string | null>, surfaceIndex?: Map<string, Surface>): LiveMatch {
@@ -495,7 +506,7 @@ export function toMatch(m: RawMatch, countryIndex: Map<string, string | null>, s
   const round = translateRound(m.tournament_round);
   return {
     id: str(m.event_key),
-    tournament: tournamentNamePl(tournament),
+    tournament: displayTournament(tournament, tourFromEventType(eventType)),
     tournamentKey,
     eventType,
     tour: tourFromEventType(eventType),
@@ -763,7 +774,7 @@ export function summarizeSeason(matches: LiveMatch[], playerKey: string, season:
   const titles: PlayerTitle[] = [];
   for (const m of singles) {
     const won = m.winner === (m.player1.key === playerKey ? 1 : 2);
-    if (won && m.round === "Finał") titles.push({ name: m.tournament, season, surface: m.surface });
+    if (won && m.round === "Finał") titles.push({ name: m.tournament, season, surface: m.surface, tournamentKey: m.tournamentKey });
     if (m.statusLabel === "Walkower") continue;
     if (won) row.won++;
     else row.lost++;
@@ -787,6 +798,7 @@ export function mergePlayerStats(
 ): { seasons: PlayerSeason[]; titles: PlayerTitle[] } {
   const apiTitles = api?.singlesTitles ?? [];
   const same = (a: string, b: string) => {
+    if (/\bfinals\b/i.test(a) && /\bfinals\b/i.test(b)) return true;
     const x = normalizeName(tournamentNamePl(a));
     const y = normalizeName(tournamentNamePl(b));
     return x === y || x.includes(y) || y.includes(x);
@@ -863,6 +875,7 @@ function aliasesFor(t: { name: string; location: string }): string[] {
   const out: string[] = [];
   const loc = normalizeName(t.location);
   if (CITY_ALIASES[loc]) out.push(CITY_ALIASES[loc]);
+  if (CITY_EN[t.location.trim()]) out.push(CITY_EN[t.location.trim()]);
   for (const [pl, en] of Object.entries(CITY_ALIASES)) {
     if (normalizeName(t.name).includes(pl)) out.push(en);
   }
@@ -907,6 +920,9 @@ export function matchTournamentInIndex(
   const exactAliases = new Set(brandAliases.map((n) => normalizeName(n)).filter(Boolean));
   const exactCities = new Set([t.location, ...cityAliases].map((n) => normalizeName(n)).filter(Boolean));
   if (nameTokens.size === 0) return [];
+  // tour finals share host cities with regular events, so only finals entries qualify
+  const isTourFinals = /finals$/i.test(t.category);
+  const wantsNextGen = /next\s*gen/i.test(t.name);
   const results: ResolvedTournament[] = [];
   for (const et of wantedEventTypes(t.category)) {
     // group index entries by base name so a main draw and its qualification share a score;
@@ -917,6 +933,7 @@ export function matchTournamentInIndex(
       const type = (raw.event_type_type ?? "").toLowerCase();
       if (!type.startsWith(et) || !type.includes("single")) continue;
       const parsed = parseTournamentName(raw.tournament_name);
+      if (isTourFinals && (!/finals/i.test(parsed.name) || /next\s*gen/i.test(parsed.name) !== wantsNextGen)) continue;
       const candidateTokens = tokens(parsed.name);
       if (candidateTokens.length === 0) continue;
       const hits = candidateTokens.filter((tok) => nameTokens.has(tok)).length;

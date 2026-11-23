@@ -6,13 +6,14 @@ import { fetchPlayerMatches, fetchPlayerProfile, fetchRankings, mergePlayerStats
 import { countryFromCode } from "@/lib/countries";
 import { SITE_NAME, SITE_URL } from "@/lib/constants";
 import { formatDate, formatDateShort, formatPoints, pluralPl, slugify, todayIso } from "@/lib/format";
-import { getArticlesByTag, getPlayerBySlug, getPlayerProfileIndex, type PlayerProfileLink, type SanityPlayer } from "@/lib/sanity";
+import { getArticlesByTag, getPlayerBySlug, getPlayerProfileIndex, getTournaments, type PlayerProfileLink, type SanityPlayer } from "@/lib/sanity";
 import { getPlayerSeasonSummary } from "@/lib/player-season";
 import { imageUrl } from "@/lib/sanity-image";
-import { tournamentNamePl } from "@/lib/tournament-names";
-import type { LiveMatch, Player, PlayerApiProfile, PlayerSeason, PlayerTitle } from "@/lib/types";
+import { createTitleCategoryLookup, tournamentNamePl } from "@/lib/tournament-names";
+import { surfaceDotColors, surfaceLabels } from "@/lib/types";
+import type { LiveMatch, Player, PlayerApiProfile, PlayerSeason, PlayerTitle, TournamentCategory } from "@/lib/types";
 import { ArticleCard } from "@/components/site/ArticleCard";
-import { SurfaceBadge, TourBadge } from "@/components/site/Badges";
+import { CategoryBadge, TourBadge } from "@/components/site/Badges";
 import { Flag } from "@/components/site/Flag";
 import { MatchRow } from "@/components/site/MatchRow";
 import { PlayerAvatar } from "@/components/site/PlayerAvatar";
@@ -115,16 +116,29 @@ function SeasonTable({ seasons, currentYear }: { seasons: PlayerSeason[]; curren
 
 const TITLES_VISIBLE = 10;
 
-function TitleList({ titles, className }: { titles: PlayerTitle[]; className?: string }) {
+type RankedTitle = PlayerTitle & { category: TournamentCategory | null };
+
+function TitleList({ titles, tour, className }: { titles: RankedTitle[]; tour: "ATP" | "WTA"; className?: string }) {
   return (
     <ul className={`divide-y divide-border ${className ?? ""}`}>
-      {titles.map((t, i) => (
-        <li key={`${t.season}-${t.name}-${i}`} className="flex items-center gap-3 px-4 py-2 text-sm">
-          <span className="tabular w-10 text-xs font-bold text-muted-foreground">{t.season}</span>
-          <span className="min-w-0 flex-1 truncate font-semibold text-ink">{tournamentNamePl(t.name)}</span>
-          {t.surface && <SurfaceBadge surface={t.surface} />}
-        </li>
-      ))}
+      {titles.map((t, i) => {
+        const finals = t.category?.endsWith("Finals");
+        return (
+          <li key={`${t.season}-${t.name}-${i}`} className="flex items-center gap-3 px-4 py-2 text-sm">
+            <span className="tabular w-10 shrink-0 text-xs font-bold text-muted-foreground">{t.season}</span>
+            {t.surface ? (
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: surfaceDotColors[t.surface] }} title={surfaceLabels[t.surface]}>
+                <span className="sr-only">{surfaceLabels[t.surface]}</span>
+              </span>
+            ) : (
+              <span className="h-2 w-2 shrink-0" aria-hidden="true" />
+            )}
+            {/* tour finals: the feed's host city can be stale ("Finals - Riyadh" for 2026) */}
+            <span className="min-w-0 flex-1 truncate font-semibold text-ink">{finals ? `${tour} Finals` : tournamentNamePl(t.name)}</span>
+            {t.category && !finals && <CategoryBadge category={t.category} className="shrink-0 px-1.5 text-[10px]" />}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -152,13 +166,14 @@ export default async function PlayerPage({ params }: { params: Promise<{ slug: s
   const today = todayIso();
   const currentYear = Number(today.slice(0, 4));
   const tag = player.tag?.trim() || player.name;
-  const [api, matches, seasonSummary, ranking, articles, profileIndex] = await Promise.all([
+  const [api, matches, seasonSummary, ranking, articles, profileIndex, calendar] = await Promise.all([
     safe<PlayerApiProfile | null>("profile", fetchPlayerProfile(player.apiPlayerKey)),
     safe<LiveMatch[]>("matches", fetchPlayerMatches(player.apiPlayerKey, today)),
     safe<{ season: PlayerSeason; titles: PlayerTitle[] }>("season", getPlayerSeasonSummary(player.apiPlayerKey, today)),
     safe<Player[]>("ranking", fetchRankings(player.tour)),
     getArticlesByTag(tag),
     getPlayerProfileIndex(),
+    getTournaments(),
   ]);
 
   const { [player.apiPlayerKey]: _self, ...profiles } = profileIndex;
@@ -166,7 +181,10 @@ export default async function PlayerPage({ params }: { params: Promise<{ slug: s
   const country = countryFromCode(player.countryCode);
   const countryLabel = country.namePl || (player.tour === "WTA" ? "Zawodniczka neutralna" : "Zawodnik neutralny");
   const rank = ranking?.find((p) => p.playerKey === player.apiPlayerKey) ?? null;
-  const { seasons, titles } = mergePlayerStats(api, seasonSummary, rank?.rank ?? null);
+  const merged = mergePlayerStats(api, seasonSummary, rank?.rank ?? null);
+  const { seasons } = merged;
+  const categoryOf = createTitleCategoryLookup(calendar, player.tour);
+  const titles: RankedTitle[] = merged.titles.map((t) => ({ ...t, category: categoryOf(t) }));
   const season = seasons.find((s) => s.season === currentYear) ?? null;
   const hasStats = Boolean(api || seasonSummary);
   const recent = (matches ?? []).slice(0, 12);
@@ -285,14 +303,14 @@ export default async function PlayerPage({ params }: { params: Promise<{ slug: s
               <h2 id="player-titles" className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm font-black uppercase tracking-wider text-ink">
                 <Trophy className="h-4 w-4 text-brand" /> Tytuły ({titles.length})
               </h2>
-              <TitleList titles={titles.slice(0, TITLES_VISIBLE)} />
+              <TitleList titles={titles.slice(0, TITLES_VISIBLE)} tour={player.tour} />
               {titles.length > TITLES_VISIBLE && (
                 <details className="group border-t border-border">
                   <summary className="cursor-pointer list-none px-4 py-2.5 text-xs font-semibold text-brand-strong hover:opacity-70 [&::-webkit-details-marker]:hidden">
                     <span className="group-open:hidden">Pokaż wszystkie ({titles.length})</span>
                     <span className="hidden group-open:inline">Zwiń</span>
                   </summary>
-                  <TitleList titles={titles.slice(TITLES_VISIBLE)} className="border-t border-border" />
+                  <TitleList titles={titles.slice(TITLES_VISIBLE)} tour={player.tour} className="border-t border-border" />
                 </details>
               )}
             </section>

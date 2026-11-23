@@ -1,4 +1,5 @@
 import { defineField, defineType } from "sanity";
+import { RememberedImageInput } from "../components/RememberedImageInput";
 
 /**
  * Player profile (/zawodnicy/[slug]). Ranking, season stats, titles and recent
@@ -28,7 +29,8 @@ export const playerType = defineType({
       type: "image",
       group: "main",
       options: { hotspot: true },
-      description: "Najlepiej pionowe lub kwadratowe, twarz w centrum. Bez zdjęcia wyświetlają się inicjały.",
+      components: { input: RememberedImageInput },
+      description: "Najlepiej pionowe lub kwadratowe, twarz w centrum. Bez zdjęcia wyświetlają się inicjały. Autor zapamiętuje się przy zdjęciu.",
       fields: [defineField({ name: "credit", title: "Autor / źródło", type: "string" })],
     }),
     defineField({ name: "bio", title: "Krótki opis", type: "text", rows: 5, group: "main" }),

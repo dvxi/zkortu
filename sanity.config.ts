@@ -2,6 +2,7 @@ import { defineConfig } from "sanity";
 import { structureTool, type StructureResolver } from "sanity/structure";
 import { visionTool } from "@sanity/vision";
 import { schemaTypes } from "./sanity/schemaTypes";
+import { withArticlePublish } from "./sanity/publishArticle";
 
 const SINGLETONS = new Set(["siteSettings"]);
 
@@ -75,9 +76,10 @@ export default defineConfig({
     templates: (templates) => templates.filter((t) => !SINGLETONS.has(t.schemaType)),
   },
   document: {
-    actions: (actions, ctx) =>
-      SINGLETONS.has(ctx.schemaType)
-        ? actions.filter((a) => !["unpublish", "delete", "duplicate"].includes(a.action ?? ""))
-        : actions,
+    actions: (actions, ctx) => {
+      if (SINGLETONS.has(ctx.schemaType)) return actions.filter((a) => !["unpublish", "delete", "duplicate"].includes(a.action ?? ""));
+      if (ctx.schemaType === "article") return actions.map((a) => (a.action === "publish" ? withArticlePublish(a) : a));
+      return actions;
+    },
   },
 });

@@ -5,6 +5,7 @@ import { imageUrl } from "./sanity-image";
 import type { Tournament, TournamentCategory, Surface } from "./types";
 import { codeFromFlag, countryFromCode } from "./countries";
 import { todayIso, slugify } from "./format";
+import { tournamentNamePl } from "./tournament-names";
 
 // ─── Clients ─────────────────────────────────────────────────────────────────
 
@@ -105,7 +106,13 @@ const CARD_FIELDS = `
   tags
 `;
 
-const ARTICLE_FIELDS = `${CARD_FIELDS}, content, seoDescription, seoTitle`;
+/** Portable Text with internal links resolved to the target's type and current slug. */
+const PT_WITH_LINKS = `[]{
+  ...,
+  _type == "block" => { markDefs[]{ ..., _type == "internalLink" => { "refType": reference->_type, "slug": reference->slug.current } } }
+}`;
+
+const ARTICLE_FIELDS = `${CARD_FIELDS}, "content": content${PT_WITH_LINKS}, seoDescription, seoTitle`;
 
 function estimateReadTime(content: PortableTextBlock[] | undefined): number {
   if (!content?.length) return 1;
@@ -245,6 +252,16 @@ export async function getApprovedComments(articleId: string): Promise<SanityComm
     { revalidate: false },
   );
   return res ?? [];
+}
+
+/** Current slug of an article that used to live under `oldSlug` (slug changed after publishing). */
+export async function getRenamedArticleSlug(oldSlug: string): Promise<string | null> {
+  const res = await sanityFetch<{ slug: string } | null>(
+    `*[_type == "article" && $slug in previousSlugs && defined(slug.current)][0]{ "slug": slug.current }`,
+    { slug: oldSlug },
+    { revalidate: 300, tags: ["articles"] },
+  );
+  return res?.slug && res.slug !== oldSlug ? res.slug : null;
 }
 
 export async function getArticleIdBySlug(slug: string): Promise<string | null> {
@@ -397,7 +414,7 @@ export function toTournament(t: SanityTournament, today = todayIso()): Tournamen
   return {
     id: t._id,
     name: t.name,
-    location: t.location,
+    location: tournamentNamePl(t.location ?? ""),
     country: t.country || country?.namePl || "",
     countryCode: country?.code ?? null,
     flag: country?.flag ?? t.flag ?? "",
@@ -445,7 +462,7 @@ export async function getFooterPages(): Promise<Array<Pick<SanityPage, "_id" | "
 
 export async function getPageBySlug(slug: string): Promise<SanityPage | null> {
   return sanityFetch<SanityPage | null>(
-    `*[_type == "page" && slug.current == $slug][0] { _id, title, "slug": slug.current, body, order }`,
+    `*[_type == "page" && slug.current == $slug][0] { _id, title, "slug": slug.current, "body": body${PT_WITH_LINKS}, order }`,
     { slug },
     { revalidate: 300, tags: ["pages", `page:${slug}`] },
   );

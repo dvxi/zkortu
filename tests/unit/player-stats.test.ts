@@ -45,7 +45,7 @@ describe("summarizeSeason (current season from matches)", () => {
   it("counts main-draw tour matches only and finals won as titles", () => {
     const { season, titles } = summarizeSeason(matches, KEY, 2026);
     expect(season).toMatchObject({ season: 2026, won: 2, lost: 1, titles: 1, hard: [2, 0], clay: [0, 1] });
-    expect(titles).toEqual([{ name: "Wuhan", season: 2026, surface: "Hard" }]);
+    expect(titles).toEqual([{ name: "Wuhan", season: 2026, surface: "Hard", tournamentKey: "1" }]);
   });
 });
 

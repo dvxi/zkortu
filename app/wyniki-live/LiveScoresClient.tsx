@@ -177,7 +177,8 @@ function MatchDetail({ match }: { match: LiveMatch }) {
             <span className="text-ink">{match.player1.name}</span>
             <span className="text-brand-strong">{match.player2.name}</span>
           </div>
-          <div className="space-y-4">
+          {/* two columns on desktop so the whole card fits the viewport without inner scrolling */}
+          <div className="grid gap-4 lg:grid-cols-2 lg:gap-x-8">
             {statRows.map((s) => {
               const v = stats[s.key]!;
               return <StatBar key={s.key} label={s.label} v1={v[0]} v2={v[1]} pct={s.pct} />;
@@ -220,6 +221,7 @@ export function LiveScoresClient({ initial = null, requestedMatchId }: { initial
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const openedRequested = useRef(false);
+  const detailRef = useRef<HTMLDivElement>(null);
 
   const scope = showAll ? "all" : "tour";
 
@@ -293,6 +295,11 @@ export function LiveScoresClient({ initial = null, requestedMatchId }: { initial
   }, [visible]);
 
   const selected = visible.find((m) => m.id === selectedId) ?? visible[0] ?? null;
+
+  // a newly selected match starts at its scoreboard, not where the previous one was scrolled to
+  useEffect(() => {
+    detailRef.current?.scrollTo({ top: 0 });
+  }, [selected?.id]);
 
   useEffect(() => {
     if (!requestedMatchId || openedRequested.current || !matches.some((m) => m.id === requestedMatchId)) return;
@@ -398,7 +405,8 @@ export function LiveScoresClient({ initial = null, requestedMatchId }: { initial
 
           {/* Desktop detail */}
           <div className="hidden lg:col-span-3 lg:block">
-            <div className="live-detail sticky top-24 overflow-y-auto overscroll-contain rounded-2xl">
+            {/* no overscroll-contain: at the end of the card the wheel keeps scrolling the page */}
+            <div ref={detailRef} className="live-detail sticky top-24 overflow-y-auto rounded-2xl">
               {selected && <div key={selected.id} className="anim-switch"><MatchDetail match={selected} /></div>}
             </div>
           </div>

@@ -204,6 +204,8 @@ export interface PlayerTitle {
   name: string;
   season: number;
   surface?: Surface;
+  /** API tournament key, known for titles computed from matches */
+  tournamentKey?: string;
 }
 
 /** What API-Tennis knows about a player (get_players). */

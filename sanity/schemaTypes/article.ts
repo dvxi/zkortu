@@ -1,6 +1,9 @@
 import { defineArrayMember, defineField, defineType } from "sanity";
 import { AutoSlugInput } from "../AutoSlugInput";
-import { slugify, todayIso } from "../../lib/format";
+import { charCountInput, PortableTextCountInput } from "../components/CharCount";
+import { RememberedImageInput } from "../components/RememberedImageInput";
+import { internalLinkAnnotation } from "./internalLink";
+import { slugify } from "../../lib/format";
 import { ARTICLE_CATEGORIES } from "../../lib/constants";
 
 const imageFields = [
@@ -18,14 +21,13 @@ export const articleType = defineType({
     { name: "meta", title: "Autor i źródło" },
     { name: "seo", title: "SEO" },
   ],
+  // publishedAt and date are stamped when the article is first published (sanity/publishArticle.ts)
   initialValue: (_params, context) => ({
     author: context.currentUser?.name || context.currentUser?.email || "",
-    date: todayIso(),
-    publishedAt: new Date().toISOString(),
   }),
   fields: [
-    defineField({ name: "title", title: "Tytuł", type: "string", group: "content", validation: (r) => r.required().max(140) }),
-    defineField({ name: "homeTitle", title: "Krótki tytuł na stronę główną", type: "string", group: "content", description: "Opcjonalny. Pełny tytuł w artykule pozostaje bez zmian.", validation: (r) => r.max(140) }),
+    defineField({ name: "title", title: "Tytuł", type: "string", group: "content", components: { input: charCountInput(140) }, validation: (r) => r.required().max(140) }),
+    defineField({ name: "homeTitle", title: "Krótki tytuł na stronę główną", type: "string", group: "content", description: "Opcjonalny. Pełny tytuł w artykule pozostaje bez zmian.", components: { input: charCountInput(140) }, validation: (r) => r.max(140) }),
     defineField({
       name: "slug",
       title: "Adres URL (slug)",
@@ -42,8 +44,9 @@ export const articleType = defineType({
       type: "text",
       rows: 3,
       group: "content",
-      description: "Krótkie wprowadzenie widoczne na listach i pod tytułem artykułu.",
-      validation: (r) => r.required().max(400),
+      description: "Krótkie wprowadzenie widoczne na listach i pod tytułem artykułu. Zalecane do 600 znaków (dłuższy lead też można opublikować).",
+      components: { input: charCountInput(600) },
+      validation: (r) => [r.required(), r.max(600).warning("Lead ma ponad 600 znaków. Można opublikować, ale warto go skrócić.")],
     }),
     defineField({
       name: "category",
@@ -69,13 +72,15 @@ export const articleType = defineType({
       group: "content",
       options: { hotspot: true },
       fields: imageFields,
-      description: "Format 16:9 (np. 1920×1080). Podpis i źródło wyświetlają się na zdjęciu.",
+      components: { input: RememberedImageInput },
+      description: "Format 16:9 (np. 1920×1080). Podpis i źródło wyświetlają się na zdjęciu. Opis, ALT i autor zapamiętują się przy zdjęciu i uzupełnią się same przy jego ponownym użyciu.",
     }),
     defineField({
       name: "content",
       title: "Treść",
       type: "array",
       group: "content",
+      components: { input: PortableTextCountInput },
       of: [
         defineArrayMember({
           type: "block",
@@ -106,6 +111,7 @@ export const articleType = defineType({
                   { name: "blank", type: "boolean", title: "Otwórz w nowej karcie", initialValue: true },
                 ],
               },
+              internalLinkAnnotation,
             ],
           },
         }),
@@ -114,6 +120,7 @@ export const articleType = defineType({
           title: "Zdjęcie w treści",
           options: { hotspot: true },
           fields: imageFields,
+          components: { input: RememberedImageInput },
         }),
         defineArrayMember({
           type: "object",
@@ -146,8 +153,8 @@ export const articleType = defineType({
     defineField({ name: "author", title: "Autor", type: "string", group: "meta", validation: (r) => r.required() }),
     defineField({ name: "authorRole", title: "Rola autora", type: "string", group: "meta", description: "np. Redaktor naczelny" }),
     defineField({ name: "articleSource", title: "Źródło artykułu", type: "string", group: "meta", description: "np. PAP, ATP Tour, własne" }),
-    defineField({ name: "publishedAt", title: "Dokładny czas publikacji", type: "datetime", group: "meta", description: "Domyślnie bieżąca data i godzina utworzenia wpisu. Przy odłożonej publikacji ustaw właściwy termin. Służy do etykiet typu 55 min temu." }),
-    defineField({ name: "date", title: "Data publikacji", type: "date", group: "meta", validation: (r) => r.required() }),
+    defineField({ name: "publishedAt", title: "Dokładny czas publikacji", type: "datetime", group: "meta", description: "Ustawia się sam w chwili kliknięcia Publish. Wpisz ręcznie tylko przyszły termin (odłożona publikacja) albo popraw po publikacji. Służy do etykiet typu 55 min temu." }),
+    defineField({ name: "date", title: "Data publikacji", type: "date", group: "meta", description: "Ustawia się sama przy pierwszej publikacji." }),
     defineField({ name: "updatedAt", title: "Data aktualizacji", type: "date", group: "meta", description: "Uzupełnij, gdy artykuł został zaktualizowany po publikacji." }),
     defineField({
       name: "readTime",
@@ -158,7 +165,7 @@ export const articleType = defineType({
       validation: (r) => r.min(1).max(60),
     }),
 
-    defineField({ name: "seoTitle", title: "Tytuł SEO", type: "string", group: "seo", description: "Opcjonalny tytuł dla wyszukiwarek i udostępnień. Domyślnie pełny tytuł artykułu.", validation: (r) => r.max(70).warning() }),
+    defineField({ name: "seoTitle", title: "Tytuł SEO", type: "string", group: "seo", description: "Opcjonalny tytuł dla wyszukiwarek i udostępnień. Domyślnie pełny tytuł artykułu.", components: { input: charCountInput(70) }, validation: (r) => r.max(70).warning() }),
     defineField({
       name: "seoDescription",
       title: "Opis SEO (meta description)",
@@ -166,7 +173,17 @@ export const articleType = defineType({
       rows: 2,
       group: "seo",
       description: "Opcjonalnie. Domyślnie używany jest lead.",
+      components: { input: charCountInput(160) },
       validation: (r) => r.max(160),
+    }),
+    defineField({
+      name: "previousSlugs",
+      title: "Poprzednie adresy URL",
+      type: "array",
+      group: "seo",
+      of: [{ type: "string" }],
+      options: { layout: "tags" },
+      description: "Stare adresy (slug) przekierowują na obecny. Uzupełnia się samo przy publikacji ze zmienionym adresem; możesz też dopisać stary adres ręcznie.",
     }),
   ],
   orderings: [{ title: "Data (najnowsze)", name: "dateDesc", by: [{ field: "date", direction: "desc" }] }],

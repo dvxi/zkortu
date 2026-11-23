@@ -1,3 +1,4 @@
+import { internalLinkAnnotation } from "./internalLink";
 import { defineArrayMember, defineField, defineType } from "sanity";
 
 export const pageType = defineType({
@@ -42,6 +43,7 @@ export const pageType = defineType({
                 title: "Link",
                 fields: [{ name: "href", type: "url", title: "URL", validation: (r) => r.uri({ scheme: ["http", "https", "mailto"] }) }],
               },
+              internalLinkAnnotation,
             ],
           },
         }),

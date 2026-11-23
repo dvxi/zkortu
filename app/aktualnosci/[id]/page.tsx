@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { PortableText } from "@portabletext/react";
 import { ArrowLeft, Calendar, Clock, RefreshCw, Tag, User } from "lucide-react";
-import { getAllArticleSlugs, getArticleBySlug, getRelatedArticles, getSiteSettings } from "@/lib/sanity";
+import { getAllArticleSlugs, getArticleBySlug, getRelatedArticles, getRenamedArticleSlug, getSiteSettings } from "@/lib/sanity";
 import { imageUrl } from "@/lib/sanity-image";
 import { SITE_NAME, SITE_URL } from "@/lib/constants";
 import { formatDate, slugify } from "@/lib/format";
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const article = await getArticleBySlug(id);
   if (!article) return { title: "Nie znaleziono artykułu" };
-  const description = article.seoDescription || article.excerpt;
+  const description = article.seoDescription || metaDescription(article.excerpt);
   const og = imageUrl(article.mainImage, 1200, 630);
   return {
     title: article.seoTitle || article.title,
@@ -49,10 +49,22 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   };
 }
 
+/** Lead as meta description: leads may run to 600+ characters, search results show ~160. */
+function metaDescription(text: string | undefined): string | undefined {
+  if (!text || text.length <= 160) return text;
+  const cut = text.slice(0, 157);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 100 ? cut.lastIndexOf(" ") : cut.length).trimEnd()}…`;
+}
+
 export default async function ArticlePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const article = await getArticleBySlug(id);
-  if (!article) notFound();
+  if (!article) {
+    // the slug was changed after publishing: send old links to the current URL
+    const renamed = await getRenamedArticleSlug(id);
+    if (renamed) permanentRedirect(`/aktualnosci/${encodeURIComponent(renamed)}`);
+    notFound();
+  }
 
   const tags = article.tags ?? [];
   const [related, settings] = await Promise.all([getRelatedArticles(id, tags, article.category), getSiteSettings()]);

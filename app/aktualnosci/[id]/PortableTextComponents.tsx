@@ -1,7 +1,16 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { PortableTextReactComponents } from "@portabletext/react";
 import { imageUrl, type SanityImage } from "@/lib/sanity-image";
 import EmbedBlock from "./EmbedBlock";
+
+const INTERNAL_PATHS: Record<string, string> = { article: "/aktualnosci", player: "/zawodnicy", page: "/strona" };
+
+/** Path of a resolved internal link; null when the target was deleted or unpublished. */
+function internalHref(value: { refType?: string; slug?: string } | undefined): string | null {
+  const base = value?.refType ? INTERNAL_PATHS[value.refType] : undefined;
+  return base && value?.slug ? `${base}/${value.slug}` : null;
+}
 
 interface LegacyBlock {
   type?: "lead" | "paragraph" | "heading" | "quote";
@@ -33,6 +42,10 @@ export const articleComponents: Partial<PortableTextReactComponents> = {
           {children}
         </a>
       );
+    },
+    internalLink: ({ value, children }) => {
+      const href = internalHref(value);
+      return href ? <Link href={href}>{children}</Link> : <>{children}</>;
     },
   },
   types: {

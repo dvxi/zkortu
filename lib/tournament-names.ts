@@ -1,3 +1,6 @@
+import { normalizeName } from "./countries";
+import type { PlayerTitle, Tournament, TournamentCategory } from "./types";
+
 /**
  * Polish display names for tournaments from API-Tennis, which uses English
  * city names ("Rome", "Paris") and English event names ("French Open").
@@ -94,6 +97,11 @@ const CITIES: Record<string, string> = {
   "Lodz": "Łódź",
 };
 
+/** Polish exonym → English city name, for matching translated locations against the API. */
+export const CITY_EN: Record<string, string> = Object.fromEntries(
+  Object.entries(CITIES).filter(([en, pl]) => en !== pl).map(([en, pl]) => [pl, en]),
+);
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // longest first so "Mexico City" wins over a shorter overlapping name
 const CITY_PATTERN = new RegExp(`\\b(${Object.keys(CITIES).sort((a, b) => b.length - a.length).map(escape).join("|")})\\b`, "g");
@@ -114,4 +122,45 @@ export function tournamentNamePl(name: string): string {
  */
 export function isMainTourTitle(name: string): boolean {
   return !/\((itf|challenger)\)|^\s*[wm]\d{2,3}\b|\bitf\b|challenger|\b125\b|olympic|next\s*gen/i.test(name);
+}
+
+// ─── Title categories (profile title list) ──────────────────────────────────
+
+const SLAMS = /australian open|french open|roland garros|wimbledon|us open/i;
+
+/** Rotating events the current-season calendar cannot resolve (Canada alternates cities). */
+const ROTATING: Record<string, Partial<Record<"ATP" | "WTA", TournamentCategory>>> = {
+  montreal: { ATP: "ATP 1000", WTA: "WTA 1000" },
+  toronto: { ATP: "ATP 1000", WTA: "WTA 1000" },
+};
+
+const cityKey = (name: string) => normalizeName(tournamentNamePl(name.replace(/\(.*?\)/g, " ").replace(/\s+\d$/, ""))).replace(/'/g, "");
+
+/**
+ * Category of a won title, e.g. Wuhan → "WTA 1000", Vienna → "ATP 500". Uses the current
+ * season calendar (by API key when known, otherwise by city within the player's tour), so
+ * historical titles get today's tier; returns null when the event is not in the calendar.
+ */
+export function createTitleCategoryLookup(tournaments: Pick<Tournament, "location" | "category" | "apiTournamentKey">[], tour: "ATP" | "WTA") {
+  const byKey = new Map<string, TournamentCategory>();
+  const byCity = new Map<string, TournamentCategory>();
+  for (const t of tournaments) {
+    for (const k of (t.apiTournamentKey ?? "").split(/[,\s]+/).filter(Boolean)) byKey.set(k, t.category);
+    if (!t.category.startsWith(tour) || t.category.endsWith("Finals")) continue;
+    const key = cityKey(t.location);
+    if (key && !byCity.has(key)) byCity.set(key, t.category);
+  }
+  return (title: Pick<PlayerTitle, "name" | "tournamentKey">): TournamentCategory | null => {
+    if (/\bfinals\b/i.test(title.name)) return `${tour} Finals`;
+    if (SLAMS.test(title.name)) return "Grand Slam";
+    const fromKey = title.tournamentKey ? byKey.get(title.tournamentKey) : undefined;
+    if (fromKey) return fromKey;
+    const key = cityKey(title.name);
+    if (!key) return null;
+    const exact = byCity.get(key) ?? ROTATING[key]?.[tour];
+    if (exact) return exact;
+    // "Waszyngton" ↔ calendar "Waszyngton Dc"
+    for (const [city, category] of byCity) if (city.startsWith(`${key} `) || key.startsWith(`${city} `)) return category;
+    return null;
+  };
 }
