@@ -30,7 +30,7 @@ export async function resolveMatchBoxes(content: PortableTextBlock[] | null | un
           if (hit) return void (out[b._key] = hit);
         }
         if (s.date && (s.tour === "ATP" || s.tour === "WTA")) {
-          const day = await fetchMatchesForDay(s.date, "tour", s.date < yesterday ? 43200 : 120);
+          const day = await fetchMatchesForDay(s.date, "tour", { revalidate: s.date < yesterday ? 43200 : 120, tags: ["fixtures"] });
           out[b._key] = day.find((m) => m.id === s.matchId) ?? null;
         }
       } catch {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { ApiTennisError, describeApiError, fetchTournamentMatches } from "@/lib/api-tennis";
+import { ApiTennisError, describeApiError } from "@/lib/api-tennis";
+import { getTournamentMatches } from "@/lib/live-scores";
 import { getTournamentById, toTournament } from "@/lib/sanity";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +12,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (!raw) return NextResponse.json({ matches: [], error: "Nie znaleziono turnieju" }, { status: 404 });
   const tournament = toTournament(raw);
   try {
-    const matches = await fetchTournamentMatches(tournament);
+    const matches = await getTournamentMatches(tournament);
     return NextResponse.json(
       { tournament: { id: tournament.id, name: tournament.name }, matches, count: matches.length, updatedAt: new Date().toISOString() },
-      { headers: { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600" } },
+      { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
     );
   } catch (err) {
     console.error(`[tournament-matches:${id}]`, err);

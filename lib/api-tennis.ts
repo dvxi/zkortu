@@ -609,32 +609,27 @@ async function getEventTypeIndex(): Promise<Map<string, string>> {
 
 const TOUR_EVENT_TYPES = ["atp singles", "wta singles", "atp doubles", "wta doubles"];
 
-// A whole day of fixtures across ITF/Challenger is ~4 MB, above Next's 2 MB data-cache
-// limit, so the main-tour request is split per event type (small, cacheable) and the
-// "all" request is memoised in-process for two minutes.
-const dayCache = new Map<string, { at: number; matches: LiveMatch[] }>();
+// A whole day of fixtures across ITF/Challenger is 3–4 MB, above Next's 2 MB data-cache
+// limit. Never send it through the fetch cache: once an earlier, smaller response is cached,
+// newer ones fail to store and Next keeps serving the old one (matches finished hours ago
+// stayed "upcoming" on /wyniki-live). It is fetched uncached; callers cache the processed
+// list per two-minute window (lib/live-scores.ts).
 
-/** Matches scheduled for a given day (Europe/Warsaw). */
-export async function fetchMatchesForDay(dateIso: string, scope: LiveScope = "tour", revalidateSeconds = 120): Promise<LiveMatch[]> {
+/** Matches scheduled for a given day (Europe/Warsaw). `cache` applies to the per-tour requests. */
+export async function fetchMatchesForDay(dateIso: string, scope: LiveScope = "tour", cache: CacheMode = { revalidate: 120, tags: ["fixtures"] }): Promise<LiveMatch[]> {
   if (scope === "tour") {
     const types = await getEventTypeIndex();
     const keys = TOUR_EVENT_TYPES.map((n) => types.get(n)).filter((k): k is string => Boolean(k));
     if (keys.length === TOUR_EVENT_TYPES.length) {
-      const cache: CacheMode = { revalidate: revalidateSeconds, tags: ["fixtures"] };
       const results = await Promise.allSettled(keys.map((k) => fetchFixtures({ dateStart: dateIso, dateStop: dateIso, eventTypeKey: k }, "all", cache)));
       const failed = results.find((r) => r.status === "rejected");
       const matches = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
       if (failed && matches.length === 0) throw (failed as PromiseRejectedResult).reason;
       return sortMatches(matches.filter(isMainTour));
     }
-    return fetchFixtures({ dateStart: dateIso, dateStop: dateIso }, "tour");
+    return fetchFixtures({ dateStart: dateIso, dateStop: dateIso }, "tour", "no-store");
   }
-  const cacheKey = `${dateIso}:all`;
-  const hit = dayCache.get(cacheKey);
-  if (hit && Date.now() - hit.at < 120_000) return hit.matches;
-  const matches = await fetchFixtures({ dateStart: dateIso, dateStop: dateIso }, "all");
-  dayCache.set(cacheKey, { at: Date.now(), matches });
-  return matches;
+  return fetchFixtures({ dateStart: dateIso, dateStop: dateIso }, "all", "no-store");
 }
 
 // ─── Matches with a given nationality (homepage "Mecze Polek i Polaków") ─────
@@ -992,11 +987,12 @@ export async function resolveTournamentKeys(
  * in the date window wins, so a wrong-edition key (e.g. the May event of a city
  * that also hosts an October event) does not hide the matches.
  */
-export async function fetchTournamentMatches(t: Tournament): Promise<LiveMatch[]> {
+/** A tournament's matches; Grand Slam draws can exceed the 2 MB fetch-cache limit, so the route passes "no-store" and caches the result. */
+export async function fetchTournamentMatches(t: Tournament, cache: CacheMode = { revalidate: 120, tags: ["fixtures"] }): Promise<LiveMatch[]> {
   if (!t.startDate) return [];
   const dateStart = addDaysIso(t.startDate, -3);
   const dateStop = t.endDate || addDaysIso(t.startDate, 14);
-  const load = (key: string) => fetchFixtures({ dateStart, dateStop, tournamentKey: key }, "all");
+  const load = (key: string) => fetchFixtures({ dateStart, dateStop, tournamentKey: key }, "all", cache);
 
   let matches: LiveMatch[] = [];
   if (t.apiTournamentKey) {

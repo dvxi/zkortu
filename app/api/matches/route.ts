@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { ApiTennisError, describeApiError, fetchMatchesForDay } from "@/lib/api-tennis";
+import { ApiTennisError, describeApiError } from "@/lib/api-tennis";
+import { getMatchesForDay } from "@/lib/live-scores";
 import { todayIso } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -13,10 +14,10 @@ export async function GET(req: Request) {
   }
   const scope = searchParams.get("scope") === "all" ? "all" : "tour";
   try {
-    const matches = await fetchMatchesForDay(date, scope);
+    const matches = await getMatchesForDay(date, scope);
     return NextResponse.json(
       { date, matches, count: matches.length, updatedAt: new Date().toISOString() },
-      { headers: { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300" } },
+      { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } },
     );
   } catch (err) {
     console.error(`[matches:${date}]`, err);
