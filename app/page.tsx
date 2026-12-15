@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
 import { slugify } from "@/lib/format";
-import Link from "next/link";
-import { ArrowRight, PlayCircle } from "lucide-react";
-import { ApiTennisError, describeApiError, fetchLiveScores, fetchRankings } from "@/lib/api-tennis";
+import { PlayCircle } from "lucide-react";
+import { ApiTennisError, describeApiError, fetchRankings } from "@/lib/api-tennis";
+import { getLiveScores } from "@/lib/live-scores";
 import type { LiveMatch } from "@/lib/types";
 import { getAllArticles, getAllVideos, getTournaments, getSiteSettings, getFeaturedArticle, getEditorialArticles, getPlayerProfileIndex } from "@/lib/sanity";
 import type { Player } from "@/lib/types";
@@ -17,6 +17,7 @@ import { TournamentCard } from "@/components/site/TournamentCard";
 import { extractYouTubeId } from "@/app/wideo/youtube";
 import { getPolishMatches, type PolishMatchesDay } from "@/lib/polish-matches";
 import { PolishMatchesWidget } from "@/components/site/PolishMatchesWidget";
+import { LiveCta } from "@/components/site/LiveCta";
 
 export const revalidate = 60;
 
@@ -53,7 +54,7 @@ async function loadRanking(tour: "ATP" | "WTA"): Promise<{ players: Player[]; er
 
 async function loadLive(): Promise<LiveMatch[]> {
   try {
-    return await fetchLiveScores("tour", { revalidate: 60, tags: ["live"] });
+    return (await getLiveScores("tour")).matches;
   } catch {
     return [];
   }
@@ -202,13 +203,7 @@ export default async function HomePage() {
             <div className="home-section" style={mobileStyle("wta")}><RankingWidget tour="WTA" players={wta.players} error={wta.error} profiles={profiles} /></div>
             <div className="home-section" style={mobileStyle("atp")}><RankingWidget tour="ATP" players={atp.players} error={atp.error} profiles={profiles} /></div>
 
-            <Link href="/wyniki-live" className="order-last group flex items-center justify-between rounded-2xl bg-ink p-5 text-ink-foreground transition-colors hover:bg-ink-muted">
-              <div>
-                <p className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.18em] text-brand"><span className="live-dot" aria-hidden="true" /> Na żywo</p>
-                <p className="mt-1 text-base font-bold">Wyniki meczów i plan dnia</p>
-              </div>
-              <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
-            </Link>
+            <LiveCta className="order-last" />
           </aside>
         </div>
       </div>

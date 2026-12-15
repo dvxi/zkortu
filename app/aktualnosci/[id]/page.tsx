@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { PortableText } from "@portabletext/react";
-import { ArrowLeft, Calendar, Clock, RefreshCw, Tag, User } from "lucide-react";
-import { getAllArticleSlugs, getArticleBySlug, getRelatedArticles, getRenamedArticleSlug, getSiteSettings } from "@/lib/sanity";
+import { ArrowLeft, Tag } from "lucide-react";
+import { getAllArticleSlugs, getArticleBySlug, getPlayerProfileIndex, getRelatedArticles, getRenamedArticleSlug, getSiteSettings } from "@/lib/sanity";
+import { resolveMatchBoxes } from "@/lib/match-boxes";
 import { imageUrl } from "@/lib/sanity-image";
 import { SITE_NAME, SITE_URL } from "@/lib/constants";
-import { formatDate, slugify } from "@/lib/format";
+import { slugify } from "@/lib/format";
 import { ArticleCard } from "@/components/site/ArticleCard";
-import { CoverImage } from "@/components/site/CoverImage";
 import ReadingProgress from "./ReadingProgress";
 import SocialShare from "./SocialShare";
 import Comments from "./Comments";
-import { articleComponents } from "./PortableTextComponents";
+import { ArticleView } from "./ArticleView";
+import { createArticleComponents } from "./PortableTextComponents";
 
 export const revalidate = 60;
 export const dynamicParams = true;
@@ -67,11 +67,15 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
   }
 
   const tags = article.tags ?? [];
-  const [related, settings] = await Promise.all([getRelatedArticles(id, tags, article.category), getSiteSettings()]);
+  const [related, settings, matches, profiles] = await Promise.all([
+    getRelatedArticles(id, tags, article.category),
+    getSiteSettings(),
+    resolveMatchBoxes(article.content),
+    getPlayerProfileIndex(),
+  ]);
+  const components = createArticleComponents({ matches, profiles });
   const commentsEnabled = settings?.commentsEnabled !== false;
   const heroUrl = imageUrl(article.mainImage, 1600, 900);
-  const caption = article.mainImage?.caption;
-  const credit = article.mainImage?.credit;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -102,59 +106,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
 
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0">
-            <header>
-              <span className="mb-4 inline-block rounded-md bg-brand px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-brand-foreground">{article.category}</span>
-              <h1 className="text-pretty text-3xl font-black leading-[1.1] tracking-[-0.02em] text-ink sm:text-4xl lg:text-[2.75rem]">{article.title}</h1>
-
-              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border pb-5 text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-                  <User className="h-3.5 w-3.5" />
-                  {article.author}
-                  {article.authorRole && <span className="font-normal text-muted-foreground">· {article.authorRole}</span>}
-                </span>
-                {article.articleSource && (
-                  <span>
-                    Źródło: <span className="font-medium text-ink">{article.articleSource}</span>
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5" />
-                  <time dateTime={article.date} className="capitalize">{formatDate(article.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</time>
-                </span>
-                {article.updatedAt && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    Aktualizacja: {formatDate(article.updatedAt)}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5" />
-                  {article.readTime} min czytania
-                </span>
-              </div>
-            </header>
-
-            {/* Lead */}
-            <p className="mt-6 text-pretty text-lg font-medium leading-relaxed text-ink sm:text-xl">{article.excerpt}</p>
-
-            {/* Hero image with caption overlay */}
-            <figure className="mt-7">
-              <div className="relative aspect-video overflow-hidden rounded-2xl bg-muted">
-                <CoverImage image={article.mainImage} alt={article.mainImage?.alt || article.title} width={1600} priority sizes="(max-width: 1024px) 100vw, 860px" placeholderLabel={article.category} />
-                {(caption || credit) && (
-                  <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-3 pt-14 text-xs leading-snug text-white/90">
-                    {caption}
-                    {caption && credit ? ", " : ""}
-                    {credit && <span className="text-white/65">{credit}</span>}
-                  </figcaption>
-                )}
-              </div>
-            </figure>
-
-            {/* Body */}
-            <div className="prose-article mt-8">
-              <PortableText value={article.content} components={articleComponents} />
-            </div>
+            <ArticleView article={article} components={components} />
 
             {/* Share + tags */}
             <div className="mt-10 border-t border-border pt-8">

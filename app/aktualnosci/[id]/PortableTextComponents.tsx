@@ -3,6 +3,12 @@ import Link from "next/link";
 import type { PortableTextReactComponents } from "@portabletext/react";
 import { imageUrl, type SanityImage } from "@/lib/sanity-image";
 import EmbedBlock from "./EmbedBlock";
+import type { MatchBoxValue } from "@/lib/article-blocks";
+import type { PlayerProfileLink } from "@/lib/sanity";
+import type { LiveMatch } from "@/lib/types";
+import { LiveCta } from "@/components/site/LiveCta";
+import { MatchBox } from "@/components/site/MatchBox";
+import { TableBlock, type TableBlockValue } from "@/components/site/TableBlock";
 
 const INTERNAL_PATHS: Record<string, string> = { article: "/aktualnosci", player: "/zawodnicy", page: "/strona" };
 
@@ -16,6 +22,22 @@ interface LegacyBlock {
   type?: "lead" | "paragraph" | "heading" | "quote";
   text?: string;
   quoteAuthor?: string;
+}
+
+export interface ArticleBlockData {
+  /** fresh API data for match boxes, by block _key (article page only) */
+  matches?: Record<string, LiveMatch | null>;
+  profiles?: Record<string, PlayerProfileLink>;
+}
+
+export function createArticleComponents(data: ArticleBlockData = {}): Partial<PortableTextReactComponents> {
+  return {
+    ...articleComponents,
+    types: {
+      ...articleComponents.types,
+      matchBox: ({ value }: { value: MatchBoxValue }) => <MatchBox value={value} live={data.matches?.[value._key]} profiles={data.profiles} />,
+    },
+  };
 }
 
 export const articleComponents: Partial<PortableTextReactComponents> = {
@@ -68,6 +90,9 @@ export const articleComponents: Partial<PortableTextReactComponents> = {
       );
     },
     embed: ({ value }: { value: { html?: string; caption?: string } }) => (value?.html ? <EmbedBlock html={value.html} caption={value.caption} /> : null),
+    table: ({ value }: { value: TableBlockValue }) => <TableBlock value={value} />,
+    liveCta: ({ value }: { value: { label?: string } }) => <LiveCta label={value?.label || undefined} className="article-widget not-prose" />,
+    matchBox: ({ value }: { value: MatchBoxValue }) => <MatchBox value={value} />,
     // legacy "contentBlock" objects from the first content model
     contentBlock: ({ value }: { value: LegacyBlock }) => {
       switch (value?.type) {

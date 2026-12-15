@@ -72,8 +72,9 @@ export function ArticleCard({ article, variant = "card", priority, className, ho
         </span>
       </div>
       <div className="flex flex-1 flex-col p-4">
-        <h3 className="line-clamp-2 text-base font-bold leading-snug text-ink transition-opacity group-hover:opacity-70">{title}</h3>
-        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{article.excerpt}</p>
+        {/* homepage: the portal title gets a third line instead of the start of the lead */}
+        <h3 className={cn("text-base font-bold leading-snug text-ink transition-opacity group-hover:opacity-70", home ? "line-clamp-3" : "line-clamp-2")}>{title}</h3>
+        {!home && <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{article.excerpt}</p>}
         <div className="mt-auto flex items-center justify-between pt-4 text-xs text-muted-foreground">
           <span className="truncate font-medium text-ink/80">{article.author}</span>
           <span className="inline-flex shrink-0 items-center gap-1">

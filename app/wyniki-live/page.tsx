@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { fetchLiveScores } from "@/lib/api-tennis";
+import { getLiveScores } from "@/lib/live-scores";
 import type { LiveMatch } from "@/lib/types";
 import { PageHeader } from "@/components/site/PageHeader";
 import { LiveScoresClient } from "./LiveScoresClient";
@@ -8,7 +8,7 @@ export const revalidate = 30;
 
 async function loadInitial(): Promise<LiveMatch[] | null> {
   try {
-    return await fetchLiveScores("tour", { revalidate: 30, tags: ["live"] });
+    return (await getLiveScores("tour")).matches;
   } catch {
     return null;
   }

@@ -3,6 +3,7 @@ import { AutoSlugInput } from "../AutoSlugInput";
 import { charCountInput, PortableTextCountInput } from "../components/CharCount";
 import { RememberedImageInput } from "../components/RememberedImageInput";
 import { internalLinkAnnotation } from "./internalLink";
+import { liveCtaBlock, matchBoxBlock, tableBlock } from "./articleBlocks";
 import { slugify } from "../../lib/format";
 import { ARTICLE_CATEGORIES } from "../../lib/constants";
 
@@ -145,6 +146,9 @@ export const articleType = defineType({
             }),
           },
         }),
+        matchBoxBlock,
+        tableBlock,
+        liveCtaBlock,
       ],
       validation: (r) => r.required().min(1),
     }),

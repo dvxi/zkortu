@@ -33,7 +33,8 @@ import { countryFromName, normalizeName } from "./countries";
 import { CITY_EN, isMainTourTitle, tournamentNamePl } from "./tournament-names";
 import { addDaysIso } from "./format";
 
-const BASE_URL = "https://api.api-tennis.com/tennis/";
+// overridable for local tests against a mock server; production uses the real API
+const BASE_URL = process.env.API_TENNIS_BASE_URL || "https://api.api-tennis.com/tennis/";
 const TIMEZONE = "Europe/Warsaw";
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
@@ -614,12 +615,13 @@ const TOUR_EVENT_TYPES = ["atp singles", "wta singles", "atp doubles", "wta doub
 const dayCache = new Map<string, { at: number; matches: LiveMatch[] }>();
 
 /** Matches scheduled for a given day (Europe/Warsaw). */
-export async function fetchMatchesForDay(dateIso: string, scope: LiveScope = "tour"): Promise<LiveMatch[]> {
+export async function fetchMatchesForDay(dateIso: string, scope: LiveScope = "tour", revalidateSeconds = 120): Promise<LiveMatch[]> {
   if (scope === "tour") {
     const types = await getEventTypeIndex();
     const keys = TOUR_EVENT_TYPES.map((n) => types.get(n)).filter((k): k is string => Boolean(k));
     if (keys.length === TOUR_EVENT_TYPES.length) {
-      const results = await Promise.allSettled(keys.map((k) => fetchFixtures({ dateStart: dateIso, dateStop: dateIso, eventTypeKey: k }, "all")));
+      const cache: CacheMode = { revalidate: revalidateSeconds, tags: ["fixtures"] };
+      const results = await Promise.allSettled(keys.map((k) => fetchFixtures({ dateStart: dateIso, dateStop: dateIso, eventTypeKey: k }, "all", cache)));
       const failed = results.find((r) => r.status === "rejected");
       const matches = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
       if (failed && matches.length === 0) throw (failed as PromiseRejectedResult).reason;

@@ -109,7 +109,11 @@ const CARD_FIELDS = `
 /** Portable Text with internal links resolved to the target's type and current slug. */
 const PT_WITH_LINKS = `[]{
   ...,
-  _type == "block" => { markDefs[]{ ..., _type == "internalLink" => { "refType": reference->_type, "slug": reference->slug.current } } }
+  _type == "block" => { markDefs[]{ ..., _type == "internalLink" => { "refType": reference->_type, "slug": reference->slug.current } } },
+  _type == "matchBox" => {
+    "p1": player1->{ name, "slug": slug.current, countryCode, apiPlayerKey },
+    "p2": player2->{ name, "slug": slug.current, countryCode, apiPlayerKey }
+  }
 }`;
 
 const ARTICLE_FIELDS = `${CARD_FIELDS}, "content": content${PT_WITH_LINKS}, seoDescription, seoTitle`;

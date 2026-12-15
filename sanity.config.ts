@@ -3,6 +3,7 @@ import { structureTool, type StructureResolver } from "sanity/structure";
 import { visionTool } from "@sanity/vision";
 import { schemaTypes } from "./sanity/schemaTypes";
 import { withArticlePublish } from "./sanity/publishArticle";
+import { ArticlePreviewPane } from "./sanity/components/ArticlePreviewPane";
 
 const SINGLETONS = new Set(["siteSettings"]);
 
@@ -68,7 +69,15 @@ export default defineConfig({
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
   dataset: process.env.NEXT_PUBLIC_SANITY_DATASET || "production",
 
-  plugins: [structureTool({ structure }), visionTool()],
+  plugins: [
+    structureTool({
+      structure,
+      // articles get a "Podgląd" tab next to the form (open it in a split pane to watch while typing)
+      defaultDocumentNode: (S, { schemaType }) =>
+        schemaType === "article" ? S.document().views([S.view.form(), S.view.component(ArticlePreviewPane).title("Podgląd")]) : S.document(),
+    }),
+    visionTool(),
+  ],
 
   schema: {
     types: schemaTypes,

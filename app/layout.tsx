@@ -4,6 +4,7 @@ import "./globals.css";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteChrome } from "@/components/site/SiteChrome";
+import { GoogleBodyTags, GoogleHeadTags } from "@/components/site/GoogleTags";
 import { getSiteSettings } from "@/lib/sanity";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/constants";
 
@@ -44,7 +45,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const settings = await getSiteSettings();
   return (
     <html lang="pl" className={`${raleway.variable} h-full antialiased`}>
+      <head>
+        <GoogleHeadTags />
+      </head>
       <body className="flex min-h-full flex-col bg-background text-foreground">
+        <GoogleBodyTags />
         <SiteChrome>
           <SiteHeader logoUrl={settings?.logoUrl ?? null} />
         </SiteChrome>
